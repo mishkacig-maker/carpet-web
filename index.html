@@ -12,7 +12,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#15121c;color:#fff;font:600 15px/1.35 system-ui,-apple-system,Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
 #stage{position:relative;height:100%;max-width:62vh;margin:0 auto;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
-#world{position:absolute;inset:-3% -3% 0;transition:bottom .25s}
+#world{position:absolute;inset:-3% -3% 0;transform-origin:50% 100%;transition:bottom .25s}
 #world img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%;opacity:0;transition:opacity 1.1s}
 #world img.on{opacity:1}
 canvas{position:absolute;left:0;top:0;width:100%;pointer-events:none}
@@ -20,8 +20,8 @@ canvas{position:absolute;left:0;top:0;width:100%;pointer-events:none}
 .pill{background:rgba(18,14,24,.62);border-radius:22px;padding:11px 15px;min-height:44px}
 button{font:inherit;color:#fff;background:#3a3046;border:0;border-radius:14px;min-height:46px;padding:8px 6px;cursor:pointer;pointer-events:auto;touch-action:manipulation}
 button:active{background:#e8663c}button:focus-visible{outline:3px solid #ffb38f}
-button.on{background:#e8663c}
-#say{position:absolute;left:50%;bottom:0;transform:translateX(-50%);background:#fff;color:#241a2e;border-radius:18px;padding:9px 16px;opacity:0;transition:opacity .2s;white-space:nowrap;pointer-events:none;box-shadow:0 3px 14px #0005}
+#info{background:rgba(18,14,24,.62);padding:8px 16px;border-radius:22px}#info.on,button.on{background:#e8663c}
+#say{position:absolute;left:50%;bottom:0;transform:translateX(-50%);background:#fff;color:#241a2e;border-radius:18px;padding:9px 16px;opacity:0;transition:opacity .2s;max-width:92%;text-align:center;width:max-content;pointer-events:none;box-shadow:0 3px 14px #0005}
 #say.on{opacity:1}
 #pan{position:absolute;left:0;right:0;bottom:0;padding:10px 12px 14px;display:grid;gap:7px;background:#1c1624;transition:transform .25s}
 #pan.off{transform:translateY(110%)}
@@ -34,7 +34,7 @@ input{width:100%;accent-color:#e8663c}
 <div id="stage">
  <div id="world"><img id="bg-day" alt=""><img id="bg-sunset" alt=""><img id="bg-night" alt=""></div>
  <canvas id="gl"></canvas><canvas id="wx"></canvas>
- <div id="hud"><div class="pill" id="info">0 км/ч</div><button id="menu" style="padding:8px 16px">Меню</button></div>
+ <div id="hud"><button class="pill" id="info">0 км/ч</button><button id="menu" style="padding:8px 16px">Меню</button></div>
  <div id="say" role="status"></div>
  <div id="pan">
   <div class="r"><button data-e="turn_left">Влево</button><button data-e="hard_brake">Тормоз</button><button data-e="hard_accel">Газ</button><button data-e="turn_right">Вправо</button><button data-e="bump">Яма</button></div>
@@ -42,6 +42,7 @@ input{width:100%;accent-color:#e8663c}
   <div class="r more"><button data-e="wave">Привет</button><button data-e="salute">Салют</button><button data-e="glass">К стеклу</button></div>
   <div class="r more"><button data-t="day">День</button><button data-t="sunset">Закат</button><button data-t="night">Ночь</button><button data-w="rain">Дождь</button><button data-w="snow">Снег</button></div>
   <div class="app"><button id="cal">Калибровать: машина стоит на ровном</button>
+   <label>Проба скорости<input id="th-speed" type="range" min="0" max="140" step="1" value="0"><span></span></label>
    <label>Торможение, g<input id="th-brake" type="range" min=".15" max=".7" step=".01"><span></span></label>
    <label>Разгон, g<input id="th-accel" type="range" min=".1" max=".6" step=".01"><span></span></label>
    <label>Поворот, g<input id="th-turn" type="range" min=".1" max=".6" step=".01"><span></span></label>
@@ -51,7 +52,7 @@ input{width:100%;accent-color:#e8663c}
  <div id="load">Выдра просыпается…</div>
 </div>
 <script>window.__pending=[];window.ReactNativeWebView={postMessage(s){const m=JSON.parse(s);window.__inbox?__inbox(m):__pending.push(m)}}</script>
-<script src="data.js?v=b519d9af"></script>
+<script src="data.js?v=98a67d92"></script>
 <script>
 {
 const $=i=>document.getElementById(i),native=!!window.ReactNativeWebView;
@@ -62,6 +63,8 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>t*
 
 /* ---------- клипы: все загружены заранее и стоят на первом кадре ---------- */
 const LOOPS={idle:'idle',eat:'eating',sleep:'sleeping'},LOOP_OF={idle:'idle',eating:'eat',sleeping:'sleep'};
+const RATE={idle:1.15,eat:1.25,sleep:1,sit:1.4,stand:1.4,wake:1.4,lie:1.4,wave:1.25,glass:1.3,salute:1.25};  // остальные (реакции) 1.35
+const SIZE=.84,ZOOM=1.22;                           // размер выдры и приближение фона
 const ANCHOR={sleep:1,wake:1,lie:1};               // лёжа выдра снята дальше от камеры: ставим её на тот же пол
 const clips={};
 for(const n in DATA.clips){
@@ -69,13 +72,13 @@ for(const n in DATA.clips){
   const v=document.createElement('video');v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('muted','');v.preload='auto';v.loop=n in LOOPS;
   v.style.cssText='position:absolute;width:2px;height:2px;opacity:.01;left:0;top:0;pointer-events:none';
   v.src=URL.createObjectURL(new Blob([u],{type:'video/mp4'}));$('stage').prepend(v);
-  clips[n]={n,v,meta:DATA.meta[n],dur:DATA.meta[n].n/FPS,tex:null,ready:false};
+  v.defaultPlaybackRate=v.playbackRate=RATE[n]||1.35;clips[n]={n,v,rate:RATE[n]||1.35,meta:DATA.meta[n],dur:DATA.meta[n].n/FPS,tex:null,ready:false};
 }
 /* событие → клип. push: рывок к зрителю/от него, slide: занос вбок */
 const EV={
  hard_brake:{p:100,clip:'brake',push:.13,say:'Держусь!'},
- turn_right:{p:80,clip:'turn',slide:-.09,say:'Заносит!'},
- turn_left:{p:80,clip:'turn',slide:.09,mirror:1,say:'Заносит!'},
+ turn_right:{p:80,clip:'turn',slide:-.05,say:'Заносит!'},
+ turn_left:{p:80,clip:'turn',slide:.05,mirror:1,say:'Заносит!'},
  hard_accel:{p:75,clip:'accel',push:-.13,say:'Погнали!'},
  bump:{p:70,clip:'bump',say:'Кочка!'},
  glass:{p:40,clip:'glass',say:'Эй, ты там!'},wave:{p:40,clip:'wave',say:'Привет!'},salute:{p:40,clip:'salute',say:'Всё под контролем'},
@@ -85,6 +88,7 @@ const EV={
 let state='idle',cur=null,prev=null,act=null,fade=1,fadeMs=180,pend=null,sayT=0,last=0,nextIdle=0,lastIdle='';
 let time='sunset',wx='clear',speed=0,temp=null,mode='passenger',timeAuto=true,wxAuto=true;
 const lurch={s:0,vs:0,x:0,vx:0},spr={x:0,y:0,vx:0,vy:0,tx:0,ty:0};
+const head={x:0,v:0};let ox=0,life=0;              // голова догоняет тело; ox — место под миску у правого края
 
 function say(t){$('say').textContent=t;$('say').classList.add('on');clearTimeout(sayT);sayT=setTimeout(()=>$('say').classList.remove('on'),1500)}
 function start(n,o={}){                            // старый клип остаётся на экране, пока у нового нет живого кадра
@@ -92,7 +96,7 @@ function start(n,o={}){                            // старый клип ос
   const L={c,mirror:o.mirror?1:0};
   if(cur&&cur.c===c||prev&&prev.c===c){if(prev&&prev.c===c)prev=null}
   try{c.v.currentTime=0}catch(e){}
-  L.t0=performance.now();c.v.play().catch(()=>{});
+  L.t0=performance.now();c.v.playbackRate=c.rate;c.v.play().catch(()=>{});
   pend=L;L.ms=o.ms||180;
 }
 function trigger(e,quiet){
@@ -115,13 +119,32 @@ function bump(s){nextIdle=performance.now()+s*1000+Math.random()*7000}
 function finish(){state=act.d.to||state;act.done=true;const m=act;start(LOOP_OF[state],{ms:200});act=null;sync()}
 function sync(){$('eat').textContent=state==='eating'?'Доесть':'Поесть';$('slp').textContent=state==='sleeping'?'Разбудить':'Спать';send({type:'state',state})}
 
+/* скорость: у каждого диапазона своё настроение. Границы в км/ч, вниз — с запасом 6, чтобы не мигало */
+const ZONES=[
+ {from:0,  wind:0,  in:['wave','Приехали?']},
+ {from:4,  wind:.05,in:[null,'Поехали']},
+ {from:45, wind:.3, in:['salute','Хорошо идём']},
+ {from:80, wind:.65,in:['salute','Ветерок! Держу кепку']},
+ {from:120,wind:1,  in:['glass','Эй, давай потише']}];
+let zone=0,zoneT=0,zoneSay=-1e9,wind=0,test=0,unit=1,gps='wait';
+try{unit=+localStorage.getItem('carpet.unit')||1}catch(e){}
+function zones(now){
+  let z=zone;while(z<ZONES.length-1&&speed>=ZONES[z+1].from)z++;while(z>0&&speed<ZONES[z].from-(z>1?6:2))z--;
+  if(z===zone){zoneT=now;return}
+  if(now-zoneT<(z===0?4000:1500))return;            // скорость должна продержаться
+  const up=z>zone;zone=z;zoneT=now;
+  if(state==='sleeping'&&z>0&&time!=='night')return trigger('wake_up');
+  if(state==='eating'&&z>1)return trigger('finish_eat');
+  if(now-zoneSay<15000||act||state!=='idle'||!up&&z!==0)return;
+  zoneSay=now;const[c,t]=ZONES[z].in;if(c)trigger(c,true);say(t);
+}
 /* режиссёр: выдра занимается своими делами */
 function director(now){
   if(act||now<nextIdle)return;
-  const moving=speed>8;bump(moving?13:7);
+  const moving=speed>8;bump(moving?9:5);
   if(state==='sleeping'){if(time!=='night'&&speed>10)trigger('wake_up');return}
   if(state==='eating'){if(speed>45||Math.random()<.35)trigger('finish_eat');return}
-  let a=moving?['salute','wave']:['wave','salute','glass','go_eat'];
+  let a=zone>=3?['salute']:moving?['salute','wave']:['wave','salute','glass','go_eat'];
   if(mode==='driving')a=['salute'];
   if(time==='night'&&speed<3)a.push('go_sleep','go_sleep');
   a=a.filter(x=>x!==lastIdle);if(!a.length){lastIdle='';return}
@@ -133,15 +156,26 @@ const cv=$('gl'),gl=cv.getContext('webgl',{alpha:true,premultipliedAlpha:true,an
 const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o};
 const pr=gl.createProgram();
 gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 q;void main(){q=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0,1);}'));
-gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision highp float;varying vec2 q;uniform vec2 R;uniform sampler2D A,B;uniform mat3 MA,MB;uniform vec4 SA,SB;uniform vec2 K;uniform float T;uniform vec3 C;
-vec4 lay(sampler2D s,mat3 M,vec4 S,float k){vec2 p=q*R;vec2 u=(M*vec3(p,1.)).xy;
- vec2 e=(p-S.xy)/S.zw;float d=dot(e,e);float sd=k*(.62*exp(-d*3.2)+.12*exp(-d*1.1));vec4 o=vec4(0,0,0,sd);
- if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.){float cx=clamp(u.x,.003,.997)*.5;float a=texture2D(s,vec2(cx+.5,u.y)).g;a=smoothstep(.05,.95,a);
-  vec2 g=smoothstep(vec2(0),vec2(.008),min(u,1.-u));a*=g.x*g.y;vec3 c=texture2D(s,vec2(cx,u.y)).rgb*C;o=vec4(c*a,a)+o*(1.-a);}return o;}
-void main(){vec4 b=lay(B,MB,SB,K.y);if(T<1.)b=mix(lay(A,MA,SA,K.x),b,T);gl_FragColor=b;}`));
+gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision highp float;varying vec2 q;uniform vec2 R;uniform sampler2D A,B;uniform vec4 GA,GB,SA,SB;uniform vec4 P;uniform vec3 Q;uniform vec2 K;uniform float T;uniform vec3 C;
+// G: x лап, y пола, масштаб*зеркало, сдвиг кадра; P: изгиб тела, изгиб головы, наклон к зрителю, дыхание; Q: рост в px, размер кадра
+vec2 uvAt(vec2 p,vec4 G){float s=abs(G.z),X=p.x-G.x,Y=G.y-p.y,h=clamp(Y/Q.x,0.,1.25);
+ for(int i=0;i<2;i++){float t=max(0.,h-.5),sl=2.*P.x*h+2.4*P.y*t;h=clamp((Y+(X-(P.x*h*h+1.2*P.y*t*t)*Q.x)*sin(sl))/Q.x/(1.+P.z*.35*h),-.2,1.25);}
+ float hh=max(h,0.),t=max(0.,hh-.5),sl=2.*P.x*hh+2.4*P.y*t,x=(X-(P.x*hh*hh+1.2*P.y*t*t)*Q.x)/cos(sl);
+ x/=(1.+P.z*hh)*(1.+P.w*exp(-pow((hh-.42)/.2,2.)));
+ return vec2(x*sign(G.z)/s/Q.y+.5,(G.w-h*Q.x/s)/Q.z);}
+float al(sampler2D s,vec2 u){if(u.x<=0.||u.x>=1.||u.y<=0.||u.y>=1.)return 0.;vec2 g=smoothstep(vec2(0),vec2(.022,.006),min(u,1.-u));return smoothstep(.05,.95,texture2D(s,vec2(clamp(u.x,.003,.997)*.5+.5,u.y)).g)*g.x*g.y;}
+vec4 lay(sampler2D s,vec4 G,vec4 S,float k){vec2 p=q*R;vec4 o=vec4(0);float up=G.y-p.y,H=Q.x;
+ if(up<H*.3&&up>-H*.09){                          // тень: мягкое пятно, отпечаток силуэта на полу и плотный контакт под лапами и хвостом
+  vec2 e=(p-S.xy)/S.zw;float d=.4*exp(-dot(e,e)*1.6),c=0.,b=0.,j=fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))-.5;
+  for(int i=0;i<6;i++){float f=float(i)+j;c+=al(s,uvAt(p-vec2((f-2.5)*H*.008,H*(.004+.0055*f)),G));b+=al(s,uvAt(vec2(p.x+(f-2.5)*H*.035,G.y-max(0.,up+H*.03)*4.5),G));}
+  float w=smoothstep(.17,.07,up/H);d=1.-(1.-d)*(1.-c/6.*.66*w)*(1.-b/6.*.3*w*smoothstep(-.085,-.01,up/H));o.a=d*k;}
+ vec2 u=uvAt(p,G);float a=al(s,u);
+ if(a>0.){vec3 c=texture2D(s,vec2(clamp(u.x,.003,.997)*.5,u.y)).rgb*C;c*=mix(.72,1.,smoothstep(-.01,.13,up/H));o=vec4(c*a,a)+o*(1.-a);}
+ return o;}
+void main(){vec4 b=lay(B,GB,SB,K.y);if(T<1.)b=mix(lay(A,GA,SA,K.x),b,T);gl_FragColor=b;}`));
 gl.linkProgram(pr);gl.useProgram(pr);
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.bindAttribLocation(pr,0,'p');gl.vertexAttribPointer(gl.getAttribLocation(pr,'p'),2,gl.FLOAT,false,0,0);
-const U={};for(const n of['R','A','B','MA','MB','SA','SB','K','T','C'])U[n]=gl.getUniformLocation(pr,n);
+const U={};for(const n of['R','A','B','GA','GB','SA','SB','P','Q','K','T','C'])U[n]=gl.getUniformLocation(pr,n);
 gl.uniform1i(U.A,0);gl.uniform1i(U.B,1);
 for(const n in clips){const t=clips[n].tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b)}
 function upload(c){if(c.v.readyState<2)return;gl.bindTexture(gl.TEXTURE_2D,c.tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,c.v);c.ready=true}
@@ -150,33 +184,36 @@ function size(){                                  // холст заканчив
   const r=$('stage').getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2);
   panH=$('pan').classList.contains('off')?0:$('pan').offsetHeight;W=r.width;H=r.height-panH;
   for(const c of[cv,$('wx')]){c.width=W*dpr;c.height=H*dpr;c.style.height=H+'px'}gl.viewport(0,0,cv.width,cv.height);
-  $('world').style.bottom=(panH?panH-8:-14)+'px';$('say').style.bottom=panH+H*.1+'px'}
+  $('world').style.bottom=(panH?panH-8:-14)+'px';$('say').style.bottom=panH+H*.02+'px'}
 new ResizeObserver(size).observe($('stage'));size();
 
 const tint={day:[1,1,1],sunset:[1,.93,.88],night:[.62,.68,.88]},col=[...tint.sunset];
+const scale=()=>Math.min(W/FW,(floor-20)/(GROUND-20))*SIZE;
 function place(L){                                 // матрица экран→кадр и тень под лапами
   const m=L.c.meta.box,f=clamp(L.c.v.currentTime*FPS,0,m.length-1),i=f|0,j=Math.min(i+1,m.length-1),t=f-i;
   const b=[0,1,2].map(k=>mix(m[i][k],m[j][k],t)),dy=ANCHOR[L.c.n]?GROUND-b[2]:0;
-  const base=Math.min(W/FW,(floor-20)/(GROUND-20)),s=base*(1+lurch.s);
-  const gx=W/2+(lurch.x+spr.x*.05)*W,gy=floor+(lurch.s*.25+spr.y*.02)*H;
-  const r=spr.x*.075+lurch.x*.5,c=Math.cos(r),n=Math.sin(r),mx=L.mirror?-1:1;
-  // u = R^-1 (p-g)/s + (FW/2, GROUND-dy)
-  const ax=c/s*mx/FW,bx=n/s*mx/FW,ay=-n/s/FH,by=c/s/FH;
-  const M=[ax,ay,0,bx,by,0,.5-(ax*gx+bx*gy),(GROUND-dy)/FH-(ay*gx+by*gy),1];
-  const cx=((b[0]+b[1])/2-FW/2)*mx*s+gx,wd=Math.max(90,b[1]-b[0])*s*.62,air=dy?0:clamp((GROUND-b[2])/130,0,1);
-  return{M,S:[cx,gy-4*s,wd*(1-air*.25),wd*.17],k:1-air*.65};
+  const s=scale(),mx=L.mirror?-1:1,gx=W/2+ox+(lurch.x*.35)*W,gy=floor;
+  const cx=((b[0]+b[1])/2-FW/2)*mx*s+gx,wd=Math.max(110,b[1]-b[0])*s*.62,air=dy?0:clamp((GROUND-b[2])/130,0,1);
+  return{G:[gx,gy,s*mx,GROUND-dy],S:[cx,gy-9*s,wd*(1-air*.25),wd*.24],k:1-air*.7};
 }
 function draw(){
   const b=place(cur),a=prev?place(prev):b;
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,cur.c.tex);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,(prev||cur).c.tex);
-  gl.uniform2f(U.R,W,H);gl.uniformMatrix3fv(U.MA,false,a.M);gl.uniformMatrix3fv(U.MB,false,b.M);gl.uniform4fv(U.SA,a.S);gl.uniform4fv(U.SB,b.S);gl.uniform2f(U.K,a.k,b.k);
+  gl.uniform2f(U.R,W,H);gl.uniform4fv(U.GA,a.G);gl.uniform4fv(U.GB,b.G);
+  const n=performance.now()/1000,fl=wind*wind*(Math.sin(n*11)*.006+Math.sin(n*17.3)*.004),z=state==='sleeping'?.25:1,sw=Math.sin(n*.9)*.012+Math.sin(n*.53+1)*.01;      // живая стойка: дышит, переносит вес
+  gl.uniform4f(U.P,z*(clamp(spr.x*.17+lurch.x*1.5,-.3,.3)+sw*(1+wind)+fl),z*(clamp((head.x-spr.x)*.42-lurch.x*.8,-.3,.3)+Math.sin(n*.7+2)*.02),z*(wind*.035+spr.y*.07+clamp(lurch.s,-.16,.2)),.012*Math.sin(n*2.3));
+  gl.uniform3f(U.Q,(GROUND-66)*scale(),FW,FH);gl.uniform4fv(U.SA,a.S);gl.uniform4fv(U.SB,b.S);gl.uniform2f(U.K,a.k,b.k);
   gl.uniform1f(U.T,prev?ease(fade):1);gl.uniform3fv(U.C,col);gl.drawArrays(gl.TRIANGLES,0,3);
 }
 
 /* ---------- дождь и снег ---------- */
 const w2=$('wx').getContext('2d'),dr=Array.from({length:150},()=>({x:Math.random(),y:Math.random(),z:.4+Math.random()*.6,p:Math.random()*6}));let flash=0;
 function weather(dt,now){
-  w2.setTransform(dpr,0,0,dpr,0,0);w2.clearRect(0,0,W,H);if(wx==='clear')return;
+  w2.setTransform(dpr,0,0,dpr,0,0);w2.clearRect(0,0,W,H);
+  if(wind>.2){w2.strokeStyle='#fff';w2.lineWidth=1.6;w2.lineCap='round';const cx=W/2,cy=H*.42;   // встречный ветер: штрихи от центра к краям
+    for(let i=0;i<16;i++){const d=dr[i];d.w=(d.w||Math.random())+dt*(.5+wind*1.1);if(d.w>1){d.w=0;d.a=Math.random()*6.283}const a=d.a||(d.a=i*.39),r=.62+d.w*.6,l=.05+.09*wind,X=Math.cos(a)*W*.62,Y=Math.sin(a)*H*.6;
+      w2.globalAlpha=.34*wind*Math.sin(d.w*3.14);w2.beginPath();w2.moveTo(cx+X*r,cy+Y*r);w2.lineTo(cx+X*(r+l),cy+Y*(r+l));w2.stroke()}w2.globalAlpha=1}
+  if(wx==='clear')return;
   if(wx==='snow'){w2.fillStyle='#fff';for(const d of dr){d.y+=dt*.13*d.z;d.x+=Math.sin(now/900+d.p)*.0007-spr.x*.004;w2.globalAlpha=.85*d.z;w2.beginPath();w2.arc(d.x*W,d.y*H,3.4*d.z,0,7);w2.fill();if(d.y>1.02){d.y=-.02;d.x=Math.random()}}}
   else{w2.strokeStyle='#dbe8ff';w2.lineWidth=1.3;const sl=.05-spr.x*.12;for(const d of dr){d.y+=dt*1.5*d.z;d.x+=sl*dt;w2.globalAlpha=.5*d.z;w2.beginPath();w2.moveTo(d.x*W,d.y*H);w2.lineTo((d.x-sl*.04)*W,(d.y-.045*d.z)*H);w2.stroke();if(d.y>1.05){d.y=-.05;d.x=Math.random()*1.1-.05}}
    if(wx==='storm'){if(Math.random()<dt*.12)flash=1;flash*=.9;w2.globalAlpha=flash*.6;w2.fillStyle='#fff';w2.fillRect(0,0,W,H)}}
@@ -193,22 +230,26 @@ function frame(now){
   }
   if(!cur)return;
   if(prev){fade+=dt*1000/fadeMs;if(fade>=1){rest(prev.c);prev=null;fade=1}}
-  if(act&&!pend&&cur.c.n===act.d.clip&&cur.c.v.currentTime>=cur.c.dur-.23)finish();
+  if(act&&!pend&&cur.c.n===act.d.clip&&cur.c.v.currentTime>=cur.c.dur-.2*cur.c.rate)finish();
   // пружины: 1/120 с, чтобы одинаково вело себя на 60 и 120 Гц
   for(let t=dt;t>0;t-=1/120){const h=Math.min(t,1/120);
     spr.vx+=((spr.tx-spr.x)*70-spr.vx*8)*h;spr.x+=spr.vx*h;spr.vy+=((spr.ty-spr.y)*70-spr.vy*8)*h;spr.y+=spr.vy*h;
-    lurch.vs+=(-lurch.s*38-lurch.vs*7)*h;lurch.s+=lurch.vs*h;lurch.vx+=(-lurch.x*30-lurch.vx*6.5)*h;lurch.x+=lurch.vx*h}
+    lurch.vs+=(-lurch.s*38-lurch.vs*7)*h;lurch.s+=lurch.vs*h;head.v+=((spr.x-head.x)*42-head.v*5)*h;head.x+=head.v*h;lurch.vx+=(-lurch.x*30-lurch.vx*6.5)*h;lurch.x+=lurch.vx*h}
   {const f=H*(panH?.965:.915);floor=floor?floor+(f-floor)*Math.min(1,dt*9):f}
   const c=tint[time],g=wx==='clear'?1:.88;for(let i=0;i<3;i++)col[i]+=(c[i]*g-col[i])*Math.min(1,dt*2);
-  $('world').style.transform=`translate(${-spr.x*10-lurch.x*40}px,${spr.y*4}px)`;
-  upload(cur.c);if(prev)upload(prev.c);if(cur.c.ready)draw();weather(dt,now);if(!pend)director(now);if(drv)driveStep(now);
+  {const e=state==='eating'||act&&(act.e==='go_eat'||act.e==='finish_eat'&&cur.c.v.currentTime<2);ox+=((e?Math.max(0,(W-FW*scale())/2):0)-ox)*Math.min(1,dt*4)}
+  $('world').style.transform=`translate(${-spr.x*7-lurch.x*24}px,${spr.y*3}px) scale(${ZOOM})`;
+  upload(cur.c);if(prev)upload(prev.c);if(cur.c.ready)draw();weather(dt,now);zones(now);wind+=(ZONES[zone].wind-wind)*Math.min(1,dt*.8);if(!pend)director(now);if(drv)driveStep(now);
 }
 function rest(c){if(pend&&pend.c===c||cur&&cur.c===c)return;c.v.pause();try{c.v.currentTime=0}catch(e){}}
 
 /* ---------- управление ---------- */
 function setTime(t){time=t;for(const k of['day','sunset','night']){$('bg-'+k).classList.toggle('on',k===t);document.querySelector(`[data-t=${k}]`).classList.toggle('on',k===t)}}
 function setWx(w){wx=w;for(const k of['rain','snow'])document.querySelector(`[data-w=${k}]`).classList.toggle('on',k===w||k==='rain'&&w==='storm')}
-function info(){$('info').textContent=Math.round(speed)+' км/ч'+(temp==null?'':` · ${temp}°`)}
+function info(){const v=Math.round(speed*(unit===2?.621371:1))+(unit===2?' mph':' км/ч');
+  $('info').textContent=native&&!test&&gps!=='ok'?(gps==='wait'?'Ищу GPS…':'Включить скорость'):v+(temp==null?'':` · ${unit===2?Math.round(temp*1.8+32)+'°F':temp+'°'}`);$('info').classList.toggle('on',gps==='off'&&!test&&native)}
+$('info').onclick=()=>{if(native&&gps!=='ok'&&!test){send({type:'gps'});return}unit=unit===2?1:2;try{localStorage.setItem('carpet.unit',unit)}catch(e){}info()};
+$('th-speed').oninput=e=>{test=+e.target.value;speed=test;info()};
 function motion(lon,lat){spr.tx=clamp(-lat*2.4,-1,1);spr.ty=clamp(-lon*2.2,-1,1)}
 document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>trigger(b.dataset.e));
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{timeAuto=false;setTime(b.dataset.t)});
@@ -229,9 +270,9 @@ $('drive').onclick=()=>{drv=drv?null:{t:performance.now(),i:-1};$('drive').class
 function driveStep(now){const t=(now-drv.t)/1000;let i=0;while(i<R.length-1&&R[i+1][0]<=t)i++;const a=R[i],b=R[i+1];if(!b){drv.t=now;drv.i=-1;return}
   speed=mix(a[1],b[1],(t-a[0])/(b[0]-a[0]));info();motion(a[2],a[3]);if(i!==drv.i){drv.i=i;if(a[4])trigger(a[4]);bump(9)}}
 /* мост к приложению */
-window.carpet={event:e=>trigger(e),motion(lon,lat,v){motion(lon,lat);if(Math.round(v)!==Math.round(speed)){speed=v;info()}},mode(m){mode=m},
+window.carpet={event:e=>trigger(e),motion(lon,lat,v){motion(lon,lat);if(!test&&Math.round(v)!==Math.round(speed)){speed=v;info()}},mode(m){mode=m},gps(g){if(g!==gps){gps=g;info()}},
   ambient(o){if(o.temp!=null)temp=o.temp;if(o.time&&timeAuto)setTime(o.time);if(o.weather&&wxAuto)setWx(o.weather);info()},say,
-  debug:()=>({state,cur:cur&&cur.c.n,t:cur&&cur.c.v.currentTime,prev:prev&&prev.c.n,pend:pend&&pend.c.n,act:act&&act.e,fade})};
+  debug:()=>({zone,wind:+wind.toFixed(2),speed,state,cur:cur&&cur.c.n,t:cur&&cur.c.v.currentTime,prev:prev&&prev.c.n,pend:pend&&pend.c.n,act:act&&act.e,fade})};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cur)cur.c.v.play().catch(()=>{})});
 for(const k of['day','sunset','night'])$('bg-'+k).src='data:image/jpeg;base64,'+DATA.bg[k];
 {const h=new Date().getHours();setTime(h<6||h>=20?'night':h>=17?'sunset':'day')}
