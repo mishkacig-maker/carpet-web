@@ -24,7 +24,7 @@ button:active{background:#e8663c}button:focus-visible{outline:3px solid #ffb38f}
 #say{position:absolute;left:50%;bottom:0;transform:translateX(-50%);background:#fff;color:#241a2e;border-radius:18px;padding:9px 16px;opacity:0;transition:opacity .2s;max-width:92%;text-align:center;width:max-content;pointer-events:none;box-shadow:0 3px 14px #0005}
 #say.on{opacity:1}
 #pan{position:absolute;left:0;right:0;bottom:0;padding:10px 12px 14px;display:grid;gap:7px;background:#1c1624;transition:transform .25s}
-#pan.off{transform:translateY(110%)}
+#pan{max-height:78%;overflow-y:auto;touch-action:pan-y}#pan.off{transform:translateY(110%)}
 .r{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px}
 label{display:grid;grid-template-columns:9.5em 1fr 3.4em;gap:8px;align-items:center;font-size:14px;min-height:40px}
 input{width:100%;accent-color:#e8663c}
@@ -42,6 +42,7 @@ input{width:100%;accent-color:#e8663c}
   <div class="r more"><button data-e="wave">Привет</button><button data-e="salute">Салют</button><button data-e="glass">К стеклу</button></div>
   <div class="r more"><button data-t="day">День</button><button data-t="sunset">Закат</button><button data-t="night">Ночь</button><button data-w="rain">Дождь</button><button data-w="snow">Снег</button></div>
   <div class="app"><button id="cal">Калибровать: машина стоит на ровном</button>
+   <div id="diag" style="font:500 13px/1.45 system-ui">GPS: ещё не включён</div>
    <label>Проба скорости<input id="th-speed" type="range" min="0" max="140" step="1" value="0"><span></span></label>
    <label>Торможение, g<input id="th-brake" type="range" min=".15" max=".7" step=".01"><span></span></label>
    <label>Разгон, g<input id="th-accel" type="range" min=".1" max=".6" step=".01"><span></span></label>
@@ -247,7 +248,7 @@ function rest(c){if(pend&&pend.c===c||cur&&cur.c===c)return;c.v.pause();try{c.v.
 function setTime(t){time=t;for(const k of['day','sunset','night']){$('bg-'+k).classList.toggle('on',k===t);document.querySelector(`[data-t=${k}]`).classList.toggle('on',k===t)}}
 function setWx(w){wx=w;for(const k of['rain','snow'])document.querySelector(`[data-w=${k}]`).classList.toggle('on',k===w||k==='rain'&&w==='storm')}
 function info(){const v=Math.round(speed*(unit===2?.621371:1))+(unit===2?' mph':' км/ч');
-  $('info').textContent=native&&!test&&gps!=='ok'?(gps==='wait'?'Ищу GPS…':'Включить скорость'):v+(temp==null?'':` · ${unit===2?Math.round(temp*1.8+32)+'°F':temp+'°'}`);$('info').classList.toggle('on',gps==='off'&&!test&&native)}
+  $('info').textContent=native&&!test&&gps!=='ok'?({wait:'Ищу GPS…',rough:'Включи точное место'}[gps]||'Включить скорость'):v+(temp==null?'':` · ${unit===2?Math.round(temp*1.8+32)+'°F':temp+'°'}`);$('info').classList.toggle('on',(gps==='off'||gps==='rough')&&!test&&native)}
 $('info').onclick=()=>{if(native&&gps!=='ok'&&!test){send({type:'gps'});return}unit=unit===2?1:2;try{localStorage.setItem('carpet.unit',unit)}catch(e){}info()};
 $('th-speed').oninput=e=>{test=+e.target.value;speed=test;info()};
 function motion(lon,lat){spr.tx=clamp(-lat*2.4,-1,1);spr.ty=clamp(-lon*2.2,-1,1)}

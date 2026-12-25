@@ -8,7 +8,7 @@ Object.assign(core.th, DEFAULTS, load());
 let samples = 0, place = null, nextWeather = 0, lock = null, gyro = null, last = 0, started = false;
 
 const inbox = (m) => {
-  if (m.type === 'gps') startGps();
+  if (m.type === 'gps') startGps(true);
   if (m.type === 'calibrate') core.calibrate();
   if (m.type === 'threshold') { core.th[m.key] = m.value; try { localStorage.setItem('carpet.th', JSON.stringify(core.th)); } catch {} }
   if (m.type === 'ready') for (const k in core.th) { const i = $('th-' + k); if (i) { i.value = core.th[k]; i.nextElementSibling.textContent = (+i.value).toFixed(2); } }
@@ -24,31 +24,45 @@ function onMotion(e) {
 }
 async function awake() { try { if (!document.hidden) lock = await navigator.wakeLock?.request('screen'); } catch {} }
 
-let watch = null, prev = null, fixAt = 0;
-function startGps() {
+let watch = null, path = [], fixAt = 0, startAt = 0;
+const diag = { perm: '?', n: 0, acc: null, raw: null, calc: null, err: '' };
+// скорость по пройденному пути: берём отрезок 3–12 с, чтобы погрешность места не съедала медленную езду
+function byPath(t, y, x, acc) {
+  path = path.filter((q) => t - q.t < 12 && t > q.t); let v = null;
+  const q = path.find((q) => t - q.t >= 3) && path[0], k = Math.PI / 180 * 6371000;
+  if (q && acc < 100) {
+    const d = Math.hypot((y - q.y) * k, (x - q.x) * k * Math.cos(y * Math.PI / 180));
+    v = d < Math.max(6, Math.min(acc, q.acc) * 0.8) ? 0 : d / (t - q.t); if (v > 70) v = null;
+  }
+  path.push({ t, y, x, acc }); return v;
+}
+function showDiag() {
+  const e = $('diag'); if (!e) return;
+  const f = (v) => v == null ? 'нет' : Math.round(v * 3.6) + ' км/ч';
+  e.textContent = `v5 · разрешение: ${{ granted: 'есть', denied: 'ЗАПРЕЩЕНО', prompt: 'не спрошено' }[diag.perm] || diag.perm} · сигналов: ${diag.n}` +
+    (fixAt ? ` · последний ${Math.round((Date.now() - fixAt) / 1000)} с назад · точность ${Math.round(diag.acc)} м · от телефона: ${f(diag.raw)} · по пути: ${f(diag.calc)}` : '') + (diag.err ? ` · ошибка: ${diag.err}` : '') + ` · датчики: ${samples ? 'есть' : 'нет'}`;
+}
+function onFix(p) {
+  const c = p.coords, t = p.timestamp / 1000;
+  place = [c.latitude, c.longitude]; fixAt = Date.now(); diag.n++; diag.err = ''; diag.acc = c.accuracy;
+  diag.raw = c.speed == null || Number.isNaN(c.speed) ? null : c.speed; diag.calc = byPath(t, c.latitude, c.longitude, c.accuracy);
+  let v = diag.raw;
+  if (v == null || (v < 0.5 && diag.calc > 3)) v = diag.calc;   // телефон молчит или врёт про ноль
+  if (v != null) core.onGps(v, t);
+  pet()?.gps(c.accuracy > 150 && diag.raw == null ? 'rough' : 'ok'); weather(); showDiag();
+}
+function startGps(byUser) {
   if (!navigator.geolocation) return pet()?.gps('off');
   if (watch != null) navigator.geolocation.clearWatch(watch);
-  pet()?.gps('wait');
-  watch = navigator.geolocation.watchPosition((p) => {
-    const c = p.coords, t = p.timestamp / 1000, k = Math.PI / 180 * 6371000;
-    place = [c.latitude, c.longitude]; fixAt = Date.now();
-    let v = c.speed;
-    if (v == null || Number.isNaN(v)) {              // телефон не отдал скорость: считаем по пройденному пути
-      if (prev && t - prev.t > 0.8 && t - prev.t < 15 && c.accuracy < 60) {
-        const d = Math.hypot((c.latitude - prev.y) * k, (c.longitude - prev.x) * k * Math.cos(c.latitude * Math.PI / 180));
-        v = d < Math.max(3, c.accuracy * 0.35) ? 0 : d / (t - prev.t); if (v > 70) v = null;
-      }
-    }
-    if (!prev || t - prev.t > 0.8) prev = { t, y: c.latitude, x: c.longitude };
-    if (v != null) core.onGps(v, t);
-    pet()?.gps('ok'); weather();
-  }, (e) => {
-    if (e.code !== 1) return;                        // нет сигнала: ждём дальше
+  startAt = Date.now(); if (!fixAt || byUser) pet()?.gps('wait');
+  navigator.permissions?.query({ name: 'geolocation' }).then((q) => { diag.perm = q.state; q.onchange = () => { diag.perm = q.state; if (q.state === 'granted') startGps(); showDiag(); }; showDiag(); }).catch(() => {});
+  watch = navigator.geolocation.watchPosition(onFix, (e) => {
+    diag.err = ['', 'нет разрешения', 'место недоступно', 'долго нет сигнала'][e.code] || e.message; showDiag();
+    if (e.code !== 1) return;
     pet()?.gps('off'); watch = null;
-    pet()?.say(asked ? 'Разреши геолокацию в настройках сайта' : 'Убери кружок Uber и нажми «Включить скорость»'); asked = true;
-  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    pet()?.say(diag.perm === 'denied' ? 'Место запрещено: разреши в настройках сайта' : 'Убери кружок Uber и нажми «Включить скорость»');
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
 }
-let asked = false;
 
 async function weather() {
   if (!place || Date.now() < nextWeather) return;
@@ -72,7 +86,11 @@ $('go').onclick = async () => {
   startGps();
   awake(); document.addEventListener('visibilitychange', awake);
   setInterval(() => pet()?.motion(+core.lon.toFixed(3), +core.lat.toFixed(3), Math.round(core.speed * 3.6)), 50);
-  setInterval(() => { weather(); if (fixAt && Date.now() - fixAt > 12000) { pet()?.gps('wait'); core.speed = 0; } }, 3000);
+  setInterval(() => {
+    weather(); showDiag();
+    if (fixAt && Date.now() - fixAt > 12000) { pet()?.gps('wait'); core.speed = 0; }
+    if (watch != null && Date.now() - Math.max(fixAt, startAt) > 25000) startGps();   // приёмник завис: перезапускаем
+  }, 2000);
   setTimeout(() => { if (!samples) pet()?.say('Браузер не отдаёт датчики'); }, 4000);
   $('intro').remove();
 };
