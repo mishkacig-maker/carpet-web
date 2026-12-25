@@ -1,0 +1,1 @@
+{"name": "CarPet", "short_name": "CarPet", "start_url": "./", "display": "fullscreen", "orientation": "portrait", "background_color": "#15121c", "theme_color": "#15121c", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]}
